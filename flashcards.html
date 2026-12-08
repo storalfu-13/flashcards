@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Flashcards de Estudio</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 540px; margin: 30px auto; padding: 0 20px; background: #f4f6f8; color: #1f2937; }
+    h2 { margin-bottom: 15px; display: flex; justify-content: space-between; align-items: center; }
+    .seccion { background: white; padding: 15px; border-radius: 10px; box-shadow: 0 2px 6px rgba(0,0,0,0.06); margin-bottom: 18px; }
+    .formulario, .filtro { display: flex; flex-direction: column; gap: 10px; }
+    .fila { display: flex; gap: 10px; }
+    
+    /* Barra de progreso y controles de sesión */
+    .progreso-contenedor { background: white; padding: 14px; border-radius: 10px; box-shadow: 0 2px 6px rgba(0,0,0,0.06); margin-bottom: 15px; }
+    .progreso-info { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: #4b5563; margin-bottom: 8px; font-weight: bold; }
+    .progreso-barra-bg { background: #e5e7eb; height: 10px; border-radius: 999px; overflow: hidden; }
+    .progreso-barra-fill { background: #3b82f6; height: 100%; width: 0%; transition: width 0.3s ease; }
+
+    /* Tarjeta */
+    .card { position: relative; background: white; padding: 40px 25px 30px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); text-align: center; min-height: 165px; display: flex; flex-direction: column; justify-content: center; margin: 15px 0; cursor: pointer; user-select: none; }
+    .badge-estado { position: absolute; top: 10px; left: 12px; font-size: 11px; font-weight: bold; padding: 3px 8px; border-radius: 6px; display: none; }
+    .badge-bien { background: #dcfce7; color: #15803d; }
+    .badge-mal { background: #fee2e2; color: #b91c1c; }
+    .btn-eliminar-card { position: absolute; top: 10px; right: 10px; background: #fee2e2; color: #dc2626; border: none; border-radius: 6px; padding: 5px 9px; font-size: 12px; font-weight: bold; cursor: pointer; }
+    .btn-eliminar-card:hover { background: #fecaca; }
+    .tag { font-size: 12px; color: #6b7280; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 10px; }
+    .texto { font-size: 20px; font-weight: bold; }
+    .hint { font-size: 11px; color: #9ca3af; margin-top: 15px; }
+
+    /* Botones e Inputs */
+    button { padding: 10px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 14px; transition: opacity 0.15s; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-flex { flex: 1; }
+    .btn-bien { background: #22c55e; color: white; }
+    .btn-mal { background: #ef4444; color: white; }
+    .btn-nav { background: #e5e7eb; color: #374151; }
+    .btn-agregar { background: #3b82f6; color: white; }
+    .btn-secundario { background: #f3f4f6; color: #374151; border: 1px solid #d1d5db; font-size: 12px; padding: 6px 10px; }
+    .btn-secundario:hover { background: #e5e7eb; }
+    .btn-peligro { background: transparent; color: #dc2626; border: 1px solid #fca5a5; font-size: 12px; padding: 6px 10px; }
+    .btn-peligro:hover { background: #fee2e2; }
+    input, select { padding: 10px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 14px; flex: 1; }
+    label { font-size: 13px; font-weight: bold; color: #4b5563; }
+    .aviso { font-size: 12px; color: #b45309; background: #fef3c7; padding: 8px; border-radius: 6px; display: none; }
+  </style>
+</head>
+<body>
+
+  <h2>
+    <span>Estudio Activo</span>
+    <div style="display: flex; gap: 6px;">
+      <button class="btn-peligro" onclick="vaciarMateriaActual()" title="Borrar preguntas de la materia seleccionada">Vaciar materia</button>
+      <button class="btn-peligro" onclick="restablecerTodo()" title="Borrar todas las materias y tarjetas">Restablecer todo</button>
+    </div>
+  </h2>
+
+  <!-- Exportar / Importar -->
+  <div class="fila" style="margin-bottom: 15px;">
+    <button class="btn-nav btn-flex" onclick="exportarJSON()">⬇ Exportar JSON</button>
+    <button class="btn-nav btn-flex" onclick="document.getElementById('input-importar').click()">⬆ Importar JSON</button>
+    <input type="file" id="input-importar" accept=".json" style="display: none;" onchange="importarJSON(event)">
+  </div>
+
+  <!-- 1. Gestión y filtro de materias -->
+  <div class="seccion filtro">
+    <label for="filtro-materia">1. Selecciona o crea una materia:</label>
+    <select id="filtro-materia" onchange="cambiarMateria()">
+      <option value="TODAS">Todas las materias</option>
+    </select>
+    <div class="fila">
+      <input type="text" id="nueva-materia" placeholder="Nueva materia (ej. Química)">
+      <button class="btn-agregar" onclick="crearMateria()">+ Materia</button>
+    </div>
+  </div>
+
+  <!-- 2. Barra de progreso y reinicio de sesión -->
+  <div class="progreso-contenedor">
+    <div class="progreso-info">
+      <span>Progreso: <span id="progreso-texto">0 / 0 (0%)</span></span>
+      <button class="btn-secundario" onclick="reiniciarSesion()">↻ Reiniciar sesión</button>
+    </div>
+    <div class="progreso-barra-bg">
+      <div class="progreso-barra-fill" id="progreso-fill"></div>
+    </div>
+  </div>
+
+  <!-- 3. Tarjeta de estudio -->
+  <div class="card" onclick="voltearTarjeta()">
+    <span class="badge-estado" id="badge-estado"></span>
+    <button class="btn-eliminar-card" id="btn-borrar" onclick="eliminarTarjetaActual(event)" title="Eliminar esta tarjeta">🗑 Eliminar</button>
+    <div class="tag" id="vista-materia">Sin tarjetas</div>
+    <div class="texto" id="vista-texto">Crea o selecciona una materia para empezar</div>
+    <div class="hint" id="vista-hint">Haz clic en la tarjeta para voltearla</div>
+  </div>
+
+  <!-- 4. Controles de navegación y autoevaluación -->
+  <div class="fila" style="margin-bottom: 10px;">
+    <button class="btn-nav btn-flex" onclick="cambiarTarjeta(-1)">← Anterior</button>
+    <button class="btn-nav btn-flex" onclick="cambiarTarjeta(1)">Siguiente →</button>
+  </div>
+  <div class="fila">
+    <button class="btn-mal btn-flex" id="btn-mal" onclick="calificar(false)">No la sabía</button>
+    <button class="btn-bien btn-flex" id="btn-bien" onclick="calificar(true)">¡La sabía! (+1)</button>
+  </div>
+
+  <!-- 5. Formulario para agregar tarjeta directo a la materia activa -->
+  <div class="seccion formulario" style="margin-top: 22px;">
+    <label id="titulo-agregar">Agregar pregunta a: Todas las materias</label>
+    <div class="aviso" id="aviso-materia">Selecciona una materia específica arriba para poder agregar tarjetas.</div>
+    <input type="text" id="pregunta" placeholder="Pregunta">
+    <input type="text" id="respuesta" placeholder="Respuesta">
+    <button class="btn-agregar" id="btn-guardar-tarjeta" onclick="agregarTarjeta()">+ Guardar Tarjeta</button>
+  </div>
+
+  <script>
+    let materias = JSON.parse(localStorage.getItem('mis_materias')) || ["Geografía", "Historia"];
+    let tarjetas = JSON.parse(localStorage.getItem('mis_flashcards')) || [
+      { id: 1, materia: "Geografía", pregunta: "¿Cuál es la capital de Ecuador?", respuesta: "Quito", aciertos: 0 },
+      { id: 2, materia: "Historia", pregunta: "¿En qué año llegó Colón a América?", respuesta: "1492", aciertos: 0 }
+    ];
+
+    let mazoActual = [];
+    let indiceActual = 0;
+    let mostrandoRespuesta = false;
+    
+    // Registra el resultado de cada tarjeta en la sesión actual: { [id]: "bien" | "mal" }
+    let estadoSesion = {};
+
+    function guardarTodo() {
+      localStorage.setItem('mis_materias', JSON.stringify(materias));
+      localStorage.setItem('mis_flashcards', JSON.stringify(tarjetas));
+    }
+
+    function actualizarSelectorMaterias(seleccionarEsta = null) {
+      const select = document.getElementById('filtro-materia');
+      const valorPrevio = seleccionarEsta || select.value;
+
+      select.innerHTML = '<option value="TODAS">Todas las materias</option>';
+      materias.forEach(mat => {
+        const option = document.createElement('option');
+        option.value = mat;
+        option.innerText = mat;
+        select.appendChild(option);
+      });
+
+      if (valorPrevio === "TODAS" || materias.includes(valorPrevio)) {
+        select.value = valorPrevio;
+      }
+    }
+
+    function crearMateria() {
+      const input = document.getElementById('nueva-materia');
+      const raw = input.value.trim();
+      if (!raw) return alert("Escribe el nombre de la materia.");
+
+      const nombre = raw.charAt(0).toUpperCase() + raw.slice(1);
+      if (materias.includes(nombre)) {
+        alert("Esa materia ya existe.");
+      } else {
+        materias.push(nombre);
+        guardarTodo();
+      }
+
+      input.value = '';
+      actualizarSelectorMaterias(nombre);
+      cambiarMateria();
+    }
+
+    function cambiarMateria() {
+      const materiaElegida = document.getElementById('filtro-materia').value;
+      const aviso = document.getElementById('aviso-materia');
+      const btnGuardar = document.getElementById('btn-guardar-tarjeta');
+      const tituloAgregar = document.getElementById('titulo-agregar');
+
+      if (materiaElegida === "TODAS") {
+        mazoActual = [...tarjetas];
+        tituloAgregar.innerText = "Agregar pregunta";
+        aviso.style.display = "block";
+        btnGuardar.disabled = true;
+      } else {
+        mazoActual = tarjetas.filter(t => t.materia === materiaElegida);
+        tituloAgregar.innerText = `Agregar pregunta a: ${materiaElegida}`;
+        aviso.style.display = "none";
+        btnGuardar.disabled = false;
+      }
+
+      mazoActual.sort((a, b) => a.aciertos - b.aciertos);
+      reiniciarSesion();
+    }
+
+    function reiniciarSesion() {
+      estadoSesion = {};
+      indiceActual = 0;
+      actualizarBarraProgreso();
+      mostrarTarjeta();
+    }
+
+    function mostrarTarjeta() {
+      const btnBorrar = document.getElementById('btn-borrar');
+      const badge = document.getElementById('badge-estado');
+      const btnBien = document.getElementById('btn-bien');
+      const btnMal = document.getElementById('btn-mal');
+
+      if (mazoActual.length === 0) {
+        document.getElementById('vista-materia').innerText = "Sin tarjetas";
+        document.getElementById('vista-texto').innerText = "No hay tarjetas en esta vista. Agrega una abajo.";
+        document.getElementById('vista-hint').style.display = "none";
+        btnBorrar.style.display = "none";
+        badge.style.display = "none";
+        btnBien.disabled = true;
+        btnMal.disabled = true;
+        return;
+      }
+
+      const actual = mazoActual[indiceActual];
+      const yaCalificada = estadoSesion[actual.id];
+      mostrandoRespuesta = false;
+      btnBorrar.style.display = "block";
+
+      // Mostrar etiqueta visual si ya fue respondida en esta sesión
+      if (yaCalificada === "bien") {
+        badge.innerText = "✓ Respondida";
+        badge.className = "badge-estado badge-bien";
+        badge.style.display = "block";
+      } else if (yaCalificada === "mal") {
+        badge.innerText = "✗ Para repasar";
+        badge.className = "badge-estado badge-mal";
+        badge.style.display = "block";
+      } else {
+        badge.style.display = "none";
+      }
+
+      // Bloquear botones de calificación una vez respondida en la sesión actual
+      btnBien.disabled = Boolean(yaCalificada);
+      btnMal.disabled = Boolean(yaCalificada);
+
+      document.getElementById('vista-materia').innerText = 
+        `${actual.materia} • ${indiceActual + 1} de ${mazoActual.length} • Aciertos totales: ${actual.aciertos}`;
+      document.getElementById('vista-texto').innerText = actual.pregunta;
+      document.getElementById('vista-hint').style.display = "block";
+    }
+
+    function voltearTarjeta() {
+      if (mazoActual.length === 0) return;
+      const actual = mazoActual[indiceActual];
+      mostrandoRespuesta = !mostrandoRespuesta;
+      document.getElementById('vista-texto').innerText = mostrandoRespuesta ? actual.respuesta : actual.pregunta;
+    }
+
+    function cambiarTarjeta(direccion) {
+      if (mazoActual.length === 0) return;
+      indiceActual = (indiceActual + direccion + mazoActual.length) % mazoActual.length;
+      mostrarTarjeta();
+    }
+
+    function calificar(acerto) {
+      if (mazoActual.length === 0) return;
+      const actual = mazoActual[indiceActual];
+
+      // Si ya fue calificada en esta sesión, ignorar para no sumar doble ni restar por error
+      if (estadoSesion[actual.id]) return;
+
+      if (acerto) {
+        actual.aciertos += 1;
+        estadoSesion[actual.id] = "bien";
+      } else {
+        // No se resta ni se borra el contador de aciertos previo
+        estadoSesion[actual.id] = "mal";
+      }
+
+      guardarTodo();
+      actualizarBarraProgreso();
+      mostrarTarjeta();
+    }
+
+    function actualizarBarraProgreso() {
+      const total = mazoActual.length;
+      // Contar cuántas tarjetas del mazo actual están en estadoSesion
+      const completadas = mazoActual.filter(t => estadoSesion[t.id]).length;
+      const porcentaje = total === 0 ? 0 : Math.round((completadas / total) * 100);
+
+      document.getElementById('progreso-texto').innerText = `${completadas} / ${total} (${porcentaje}%)`;
+      document.getElementById('progreso-fill').style.width = `${porcentaje}%`;
+    }
+
+    function agregarTarjeta() {
+      const materiaElegida = document.getElementById('filtro-materia').value;
+      if (materiaElegida === "TODAS") return;
+
+      const preguntaInput = document.getElementById('pregunta');
+      const respuestaInput = document.getElementById('respuesta');
+      const pregunta = preguntaInput.value.trim();
+      const respuesta = respuestaInput.value.trim();
+
+      if (!pregunta || !respuesta) return alert("Escribe tanto la pregunta como la respuesta.");
+
+      const nueva = { id: Date.now(), materia: materiaElegida, pregunta, respuesta, aciertos: 0 };
+      tarjetas.push(nueva);
+      mazoActual.push(nueva);
+      guardarTodo();
+
+      preguntaInput.value = '';
+      respuestaInput.value = '';
+      
+      indiceActual = mazoActual.length - 1;
+      actualizarBarraProgreso();
+      mostrarTarjeta();
+    }
+
+    function eliminarTarjetaActual(event) {
+      event.stopPropagation();
+      if (mazoActual.length === 0) return;
+
+      const actual = mazoActual[indiceActual];
+      if (!confirm(`¿Eliminar la pregunta: "${actual.pregunta}"?`)) return;
+
+      tarjetas = tarjetas.filter(t => t.id !== actual.id);
+      mazoActual = mazoActual.filter(t => t.id !== actual.id);
+      delete estadoSesion[actual.id];
+      guardarTodo();
+
+      if (indiceActual >= mazoActual.length) {
+        indiceActual = Math.max(0, mazoActual.length - 1);
+      }
+
+      actualizarBarraProgreso();
+      mostrarTarjeta();
+    }
+
+    function vaciarMateriaActual() {
+      const materiaElegida = document.getElementById('filtro-materia').value;
+      if (mazoActual.length === 0) return alert("No hay preguntas para eliminar en esta vista.");
+
+      const mensaje = materiaElegida === "TODAS"
+        ? "¿Eliminar TODAS las preguntas de todas las materias? (Las materias seguirán creadas)"
+        : `¿Eliminar todas las preguntas de "${materiaElegida}"? (La materia seguirá disponible)`;
+
+      if (!confirm(mensaje)) return;
+
+      if (materiaElegida === "TODAS") {
+        tarjetas = [];
+      } else {
+        tarjetas = tarjetas.filter(t => t.materia !== materiaElegida);
+      }
+
+      guardarTodo();
+      cambiarMateria();
+    }
+
+    function restablecerTodo() {
+      if (!confirm("¿Seguro que quieres eliminar TODAS las materias y tarjetas? Esta acción no se puede deshacer.")) return;
+
+      materias = [];
+      tarjetas = [];
+      mazoActual = [];
+      estadoSesion = {};
+      indiceActual = 0;
+      
+      localStorage.removeItem('mis_materias');
+      localStorage.removeItem('mis_flashcards');
+
+      actualizarSelectorMaterias("TODAS");
+      cambiarMateria();
+    }
+
+    function exportarJSON() {
+      if (tarjetas.length === 0 && materias.length === 0) {
+        return alert("No hay materias ni tarjetas para exportar.");
+      }
+
+      const datos = {
+        version: 1,
+        fechaExportacion: new Date().toISOString(),
+        materias: materias,
+        tarjetas: tarjetas
+      };
+
+      const blob = new Blob([JSON.stringify(datos, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const enlace = document.createElement("a");
+      enlace.href = url;
+      enlace.download = `flashcards_${new Date().toISOString().slice(0, 10)}.json`;
+      enlace.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function importarJSON(event) {
+      const archivo = event.target.files[0];
+      if (!archivo) return;
+
+      const lector = new FileReader();
+      lector.onload = function(e) {
+        try {
+          const datos = JSON.parse(e.target.result);
+          if (!Array.isArray(datos.materias) || !Array.isArray(datos.tarjetas)) {
+            throw new Error("Formato inválido");
+          }
+
+          datos.materias.forEach(mat => {
+            if (typeof mat === "string" && !materias.includes(mat)) materias.push(mat);
+          });
+
+          let agregadas = 0;
+          datos.tarjetas.forEach(t => {
+            const yaExiste = tarjetas.some(
+              existente => existente.materia === t.materia && existente.pregunta === t.pregunta
+            );
+            if (!yaExiste && t.materia && t.pregunta && t.respuesta) {
+              tarjetas.push({
+                id: Date.now() + Math.random(),
+                materia: t.materia,
+                pregunta: t.pregunta,
+                respuesta: t.respuesta,
+                aciertos: 0
+              });
+              agregadas++;
+            }
+          });
+
+          guardarTodo();
+          actualizarSelectorMaterias();
+          cambiarMateria();
+          alert(`Importación exitosa: se agregaron ${agregadas} tarjetas nuevas.`);
+        } catch (error) {
+          alert("Error al leer el archivo JSON.");
+        } finally {
+          event.target.value = "";
+        }
+      };
+      lector.readAsText(archivo);
+    }
+
+    // Arranque inicial
+    actualizarSelectorMaterias();
+    cambiarMateria();
+  </script>
+</body>
+</html>
